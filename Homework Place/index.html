@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SchoolShare</title>
+  <style>
+    body { margin:0; font-family: Arial, sans-serif; background:#121212; color:#eee; }
+    header { background:#1f1f1f; padding:10px; display:flex; align-items:center; gap:10px; }
+    .logo { height:36px; width:auto; }
+    button { background:#333; color:#fff; border:none; padding:8px 12px; cursor:pointer; }
+    button:hover { background:#555; }
+    .page { display:none; padding:20px; }
+    input, textarea, select { width:100%; background:#222; color:#fff; border:1px solid #444; padding:6px; margin:5px 0; }
+    .card { background:#1e1e1e; padding:10px; margin:10px 0; border:1px solid #333; }
+    .tabs button { margin-right:5px; }
+    .right { float:right; }
+  </style>
+</head>
+<body>
+<header>
+  <img src="images/1.png" alt="Logo" class="logo">
+  <button onclick="showPage('home')">Homepage</button>
+  <button onclick="showPage('account')">Account</button>
+  <button onclick="showPage('messages')">Messages</button>
+  <button onclick="showPage('search')">Search</button>
+  <button onclick="showPage('upload')">Upload</button>
+  <button onclick="showPage('homework')">Homework</button>
+  <button onclick="showPage('report')">Report</button>
+</header>
+
+<div id="home" class="page">
+  <h2>Welcome to SchoolShare</h2>
+  <p>This website lets students share school-related articles with images and tags. You can search students by 4-digit ID, send friend requests, chat by text only, upload homework articles, and report issues. Messages and friend requests reset every day.</p>
+  <p>Use the buttons above to move around the website.</p>
+</div>
+
+<div id="account" class="page">
+  <h2 id="accId"></h2>
+  <button onclick="logout()">Log Out</button>
+</div>
+
+<div id="messages" class="page">
+  <h2>Messages</h2>
+  <button class="right" onclick="showFriendRequests()">Friend Requests Today</button>
+  <div id="msgBox"></div>
+</div>
+
+<div id="search" class="page">
+  <h2>Search Student ID</h2>
+  <input id="searchInput" placeholder="Enter 4 digit ID" oninput="searchUser()">
+  <div id="searchResult"></div>
+</div>
+
+<div id="upload" class="page">
+  <h2>Upload Article</h2>
+  <input id="titleInput" placeholder="Title (max 40 words)">
+  <textarea id="contentInput" placeholder="Content (max 200 words)"></textarea>
+  <input type="file" id="imgInput" multiple>
+  <select id="tagInput">
+    <option>Math</option><option>Science</option><option>Nepali</option><option>English</option><option>Social</option><option>Opt</option><option>Computer</option><option>Account</option><option>Environment</option>
+  </select>
+  <button onclick="uploadArticle()">Upload</button>
+</div>
+
+<div id="homework" class="page">
+  <h2>Homework</h2>
+  <div class="tabs">
+    <button onclick="loadHW('Math')">Math</button>
+    <button onclick="loadHW('Science')">Science</button>
+    <button onclick="loadHW('Nepali')">Nepali</button>
+    <button onclick="loadHW('English')">English</button>
+    <button onclick="loadHW('Social')">Social</button>
+    <button onclick="loadHW('Opt')">Opt</button>
+    <button onclick="loadHW('Computer')">Computer</button>
+    <button onclick="loadHW('Account')">Account</button>
+    <button onclick="loadHW('Environment')">Environment</button>
+  </div>
+  <div id="hwBox"></div>
+</div>
+
+<div id="report" class="page">
+  <h2>Report</h2>
+  <input id="repId" placeholder="@0000">
+  <textarea id="repText" placeholder="Write report..."></textarea>
+  <button onclick="sendReport()">Send</button>
+  <div id="reportView"></div>
+</div>
+
+<script>
+// ---- Data ----
+const passwords = {"0001":"pass5434","0002":"studentpass"}; // change only in this file
+let users = JSON.parse(localStorage.getItem("users")) || {"0001":{tag:"Owner"},"0002":{tag:"student"}};
+let currentUser = null;
+let articles = JSON.parse(localStorage.getItem("articles")) || [];
+let friends = JSON.parse(localStorage.getItem("friends")) || {};
+let messages = JSON.parse(localStorage.getItem("messages")) || {};
+let friendReq = JSON.parse(localStorage.getItem("friendReq")) || {};
+let reports = JSON.parse(localStorage.getItem("reports")) || [];
+
+function today(){ return new Date().toDateString(); }
+
+// ---- Login ----
+function login(){
+  let id = prompt("Enter 4 digit ID");
+  let pw = prompt("Enter password");
+  if(passwords[id] && passwords[id]===pw){ currentUser=id; init(); }
+  else{ alert("Wrong login"); login(); }
+}
+
+function init(){
+  document.getElementById("accId").innerText = "Student ID: "+currentUser;
+  showPage('home');
+  clearDaily();
+}
+
+function logout(){ currentUser=null; login(); }
+
+// ---- Pages ----
+function showPage(p){ document.querySelectorAll('.page').forEach(x=>x.style.display='none'); document.getElementById(p).style.display='block'; if(p==='messages')loadMessages(); if(p==='report')loadReports(); }
+
+// ---- Daily reset ----
+function clearDaily(){
+  if(localStorage.getItem("day")!==today()){
+    messages={}; friendReq={}; localStorage.setItem("day",today());
+  }
+}
+
+// ---- Search & Friends ----
+function searchUser(){
+  let v = document.getElementById("searchInput").value;
+  let box = document.getElementById("searchResult"); box.innerHTML="";
+  if(users[v]){
+    let b=document.createElement('button'); b.innerText="Send Friend Request"; b.onclick=()=>{ friendReq[v]=friendReq[v]||[]; friendReq[v].push(currentUser); save(); alert("Sent"); };
+    box.innerHTML="Found ID: "+v+" "; box.appendChild(b);
+  }
+}
+
+function showFriendRequests(){
+  let arr = friendReq[currentUser]||[]; let t=arr.join(', ');
+  let a = prompt("Requests today from: "+t+". Type ID to accept:");
+  if(a){ friends[currentUser]=friends[currentUser]||[]; friends[a]=friends[a]||[]; friends[currentUser].push(a); friends[a].push(currentUser); friendReq[currentUser]=[]; save(); }
+}
+
+// ---- Messages ----
+function loadMessages(){
+  let box=document.getElementById('msgBox'); box.innerHTML="";
+  let arr = messages[currentUser]||[];
+  arr.forEach(m=>{ let d=document.createElement('div'); d.className='card'; d.innerText=m.from+": "+m.text; box.appendChild(d); });
+  let to = prompt("Send message to (friend ID) or Cancel:");
+  if(to && (friends[currentUser]||[]).includes(to)){
+    let txt = prompt("Message:"); if(txt){ messages[to]=messages[to]||[]; messages[to].push({from:currentUser,text:txt}); save(); }
+  }
+}
+
+// ---- Upload ----
+function uploadArticle(){
+  let t=document.getElementById('titleInput').value.split(/\s+/).slice(0,40).join(' ');
+  let c=document.getElementById('contentInput').value.split(/\s+/).slice(0,200).join(' ');
+  let tag=document.getElementById('tagInput').value;
+  articles.push({id:currentUser,title:t,content:c,tag:tag}); save(); alert("Uploaded");
+}
+
+// ---- Homework ----
+function loadHW(tag){
+  let box=document.getElementById('hwBox'); box.innerHTML="";
+  articles.filter(a=>a.tag===tag).forEach(a=>{
+    let d=document.createElement('div'); d.className='card'; d.innerHTML="<b>"+a.title+"</b><br>By "+a.id+"<br>"+a.content; box.appendChild(d);
+  });
+}
+
+// ---- Report ----
+function sendReport(){
+  let id=document.getElementById('repId').value.replace('@',''); let t=document.getElementById('repText').value;
+  reports.push({from:currentUser,to:id,text:t}); save(); alert("Sent");
+}
+
+function loadReports(){
+  let box=document.getElementById('reportView'); box.innerHTML="";
+  if(users[currentUser].tag==='Owner' || users[currentUser].tag==='moderator'){
+    reports.forEach(r=>{ let d=document.createElement('div'); d.className='card'; d.innerText="From "+r.from+" about @"+r.to+": "+r.text; box.appendChild(d); });
+  }
+}
+
+function save(){ localStorage.setItem("users",JSON.stringify(users)); localStorage.setItem("articles",JSON.stringify(articles)); localStorage.setItem("friends",JSON.stringify(friends)); localStorage.setItem("messages",JSON.stringify(messages)); localStorage.setItem("friendReq",JSON.stringify(friendReq)); localStorage.setItem("reports",JSON.stringify(reports)); }
+
+login();
+</script>
+</body>
+</html>
